@@ -353,7 +353,8 @@ static dvd_reader_t *DVDOpenCommon( void *priv,
                                     const dvd_logger_cb *logcb,
                                     const char *ppath,
                                     dvd_reader_stream_cb *stream_cb,
-                                    dvd_type_t type )
+                                    dvd_type_t type,
+                                    dvd_reader_filesystem_h * fs )
 {
   dvdstat_t fileinfo;
   int ret, have_css, cdir = -1;
@@ -368,6 +369,21 @@ static dvd_reader_t *DVDOpenCommon( void *priv,
   if(logcb)
     ctx->logcb = *logcb;
 
+  // open files using the provided filesystem implementation
+  if (fs != NULL && ppath != NULL)
+  {
+    ctx->fs = fs;
+    dvdinput_setup_builtin(ctx->priv, &ctx->logcb);
+    ctx->rd = DVDOpenPath(ppath);
+    if (!ctx->rd)
+    {
+      free(ctx);
+      return NULL;
+    }
+    return ctx;
+  }
+
+  // create the internal filesystem
   ctx->fs = InitInternalFilesystem();
   if (!ctx->fs)
   {
@@ -658,37 +674,43 @@ DVDOpen_error:
 
 dvd_reader_t *DVDOpen( const char *ppath)
 {
-    return DVDOpenCommon( NULL, NULL, ppath, NULL , DVD_V);
+    return DVDOpenCommon( NULL, NULL, ppath, NULL , DVD_V, NULL );
 }
 
 dvd_reader_t *DVDOpenStream( void *stream,
                              dvd_reader_stream_cb *stream_cb)
 {
-    return DVDOpenCommon( stream, NULL, NULL, stream_cb,  DVD_V );
+    return DVDOpenCommon( stream, NULL, NULL, stream_cb,  DVD_V, NULL );
 }
 
 dvd_reader_t *DVDOpen2( void *priv, const dvd_logger_cb *logcb,
                         const char *ppath)
 {
-    return DVDOpenCommon( priv, logcb, ppath, NULL, DVD_V);
+    return DVDOpenCommon( priv, logcb, ppath, NULL, DVD_V, NULL );
 }
 
 dvd_reader_t *DVDOpenStream2( void *priv, const dvd_logger_cb *logcb,
                               dvd_reader_stream_cb *stream_cb )
 {
-    return DVDOpenCommon( priv, logcb, NULL, stream_cb, DVD_V );
+    return DVDOpenCommon( priv, logcb, NULL, stream_cb, DVD_V, NULL );
+}
+
+dvd_reader_t *DVDOpenFiles( void *priv, const dvd_logger_cb *logcb,
+                              const char *ppath, dvd_reader_filesystem_h *fs)
+{
+    return DVDOpenCommon( priv, logcb, ppath, NULL, DVD_V, fs);
 }
 
 dvd_reader_t *DVDOpenAudio( void *priv, const dvd_logger_cb *logcb,
                             const char *ppath )
 {
-    return DVDOpenCommon( priv, logcb, ppath, NULL, DVD_A );
+    return DVDOpenCommon( priv, logcb, ppath, NULL, DVD_A, NULL );
 }
 
 dvd_reader_t *DVDOpenStreamAudio( void *priv, const dvd_logger_cb *logcb,
                                   dvd_reader_stream_cb *stream_cb )
 {
-    return DVDOpenCommon( priv, logcb, NULL, stream_cb, DVD_A );
+    return DVDOpenCommon( priv, logcb, NULL, stream_cb, DVD_A, NULL );
 }
 
 void DVDClose( dvd_reader_t *dvd )
@@ -804,11 +826,11 @@ static int findDVDFile( dvd_reader_t *dvd, const char *file, char *filename )
 
     /* Try also with adding the path, just in case. */
     sprintf( video_path, "%s/%s_TS/", dvd->rd->path_root, DVD_TYPE_STRING( dvd->dvd_type ) );
-    ret = findDirFile( video_path, nodirfile, filename );
+    ret = findDirFile(dvd, video_path, nodirfile, filename );
     if( ret < 0 ) {
       /* Try with the path, but in lower case. */
       sprintf( video_path, "%s/%s_ts/", dvd->rd->path_root, (dvd->dvd_type == DVD_V) ? "video" : "audio" );
-      ret = findDirFile( video_path, nodirfile, filename );
+      ret = findDirFile(dvd, video_path, nodirfile, filename );
       if( ret < 0 ) {
         return 0;
       }

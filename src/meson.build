@@ -15,6 +15,21 @@ dvdread_src = files(
     'nav_read.c',
 )
 
+# Platform-specific source files
+if host_machine.system() == 'windows'
+    dvdread_src += files(
+        'file/dir_win32.c',
+        'file/file_win32.c',
+        'file/stat_win32.c',
+    )
+else
+    dvdread_src += files(
+        'file/dir_posix.c',
+        'file/file_posix.c',
+        'file/stat_posix.c',
+    )
+endif
+
 #
 # Library definitions
 #

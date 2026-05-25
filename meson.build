@@ -49,6 +49,7 @@ endif
 
 check_headers = [
     'sys/param.h',
+    'dirent.h'
     'limits.h',
 ]
 
